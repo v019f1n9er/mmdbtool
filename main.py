@@ -3,6 +3,7 @@
 # ===============================
 
 import csv
+import yaml
 from netaddr import IPRange, IPSet
 from mmdb_writer import MMDBWriter
 
@@ -11,42 +12,30 @@ from mmdb_writer import MMDBWriter
 # настройки
 # ===============================
 
-SOURCE = 'v1/city.csv'  # путь к исходному CSV файлу
-OUTPUT = 'v1/output.mmdb'  # путь к выходному MMDB файлу
+SOURCE = 'city.csv'  # путь к исходному CSV файлу
+OUTPUT = 'output.mmdb'  # путь к выходному MMDB файлу
+MAPPING_FILE = 'mapping.yaml'  # путь к файлу сопоставления полей
 
 DELIMITER =","  # разделитель в CSV файле
 ENCODING = 'utf-8'  # кодировка CSV файла
 
 
 # ==============================
-# сопоставление полей CSV с полями MMDB
+# использование внешнего файла сопоставления полей
 # ==============================
 
-MAPPING = {
-    "continent.code": {
-        "index": 2,
-        "type": str,
-    },
-    "country.iso_code": {
-        "index": 3,
-        "type": str
-    },
-    "subdivision.names.en": {
-        "index": 4,
-        "type": str
-    },
-    "city.names.en": {
-        "index": 5,
-        "type": str
-    },
-    "location.latitude": {
-        "index": 6,
-        "type": float
-    },
-    "location.longitude": {
-        "index": 7,
-        "type": float
-    }
+with open(MAPPING_FILE, 'r', encoding=ENCODING) as mapping_file:
+    MAPPING = yaml.safe_load(mapping_file)
+
+
+# ==============================
+# определение типов данных
+# ==============================
+
+DATA_TYPES = {
+    'int': int,
+    'float': float,
+    'str': str,
 }
 
 
@@ -94,7 +83,9 @@ with open(SOURCE, 'r', encoding=ENCODING) as source:
 
             # получаем индекс столбца CSV
             index = rule["index"]
-            field_type = rule["type"]
+
+            # получаем тип данных для поля
+            field_type = DATA_TYPES[rule["type"]]
 
             # извлекаем исходное значение
             value = row[index]
