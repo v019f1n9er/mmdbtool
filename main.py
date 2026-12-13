@@ -6,26 +6,86 @@ import csv
 import yaml
 from netaddr import IPRange, IPSet
 from mmdb_writer import MMDBWriter
+import logging
+from logging.handlers import RotatingFileHandler
+import time
 
 
 # ===============================
 # настройки
 # ===============================
 
-SOURCE = 'city.csv'  # путь к исходному CSV файлу
-OUTPUT = 'output.mmdb'  # путь к выходному MMDB файлу
-MAPPING_FILE = 'mapping.yaml'  # путь к файлу сопоставления полей
+SOURCE = 'city.csv'                 # путь к исходному CSV файлу
+OUTPUT = 'output.mmdb'              # путь к выходному MMDB файлу
+MAPPING_FILE = 'mapping.yaml'       # путь к файлу сопоставления полей
 
-DELIMITER =","  # разделитель в CSV файле
-ENCODING = 'utf-8'  # кодировка CSV файла
+DELIMITER =","                      # разделитель в CSV файле
+ENCODING = 'utf-8'                  # кодировка CSV файла
+
+LOG_FILE = 'mmdbtool.log'           # путь к файлу логов
+LOG_LEVEL = logging.INFO            # уровень логирования
+LOG_MAX_SIZE = 10 * 1024 * 1024     # максимальный размер файла логов (5 MB)
+LOG_BACKUP_COUNT = 5                # количество резервных копий логов
+
+PROGRESS_INTERVAL = 5.0             # интервал для вывода прогресса в консоль
+
+
+# ===============================
+# настройка логирования
+# ===============================
+
+logger = logging.getLogger('mmdbtool')
+logger.setLevel(LOG_LEVEL)
+logger.propagate = False
+
+formatter = logging.Formatter(
+    '%(asctime)s | %(levelname)-8s | %(message)s',
+    datefmt='%d-%m-%Y %H:%M:%S'
+)
+
+# ------------------------------
+# вывод в терминал
+# ------------------------------
+
+console_handler = logging.StreamHandler()
+console_handler.setFormatter(formatter)
+
+# ------------------------------
+# вывод в файл с ротацией
+# ------------------------------
+
+file_handler = RotatingFileHandler(
+    LOG_FILE,
+    maxBytes=LOG_MAX_SIZE,
+    backupCount=LOG_BACKUP_COUNT,
+    encoding=ENCODING
+)
+file_handler.setFormatter(formatter)
+
+# ------------------------------
+# добавление обработчиков к логгеру
+# ------------------------------
+
+logger.addHandler(console_handler)
+logger.addHandler(file_handler)
 
 
 # ==============================
 # использование внешнего файла сопоставления полей
 # ==============================
 
+logger.info(
+    'MAPPING_LOAD    | file=%s',
+    MAPPING_FILE
+)
+
 with open(MAPPING_FILE, 'r', encoding=ENCODING) as mapping_file:
     MAPPING = yaml.safe_load(mapping_file)
+
+logger.info(
+    'MAPPING_LOADED  | fields=%d',
+    len(MAPPING)
+)
 
 
 # ==============================
@@ -44,10 +104,10 @@ DATA_TYPES = {
 # ===============================
 
 writer = MMDBWriter(
-    ip_version=6,  # версия IP (4 или 6)
-    ipv4_compatible=True,  # поддержка IPv4-совместимых адресов
-    database_type='Custom-Raw',  # тип базы данных
-    languages=['en'],  # языки, поддерживаемые базой данных
+    ip_version=6,                   # версия IP (4 или 6)
+    ipv4_compatible=True,           # поддержка IPv4-совместимых адресов
+    database_type='Custom-Raw',     # тип базы данных
+    languages=['en'],               # языки, поддерживаемые базой данных
     description={
         'en': 'Custom GeoIP2 City Database'  # описание базы данных
     }
@@ -57,6 +117,14 @@ writer = MMDBWriter(
 # ===============================
 # чтение и парсинг
 # ===============================
+
+logger.info(
+    'BUILD_STARTED   | source=%s | output=%s',
+    SOURCE,
+    OUTPUT
+)
+
+started = time.perf_counter()
 
 with open(SOURCE, 'r', encoding=ENCODING) as source:
     reader = csv.reader(source, delimiter=DELIMITER)
@@ -126,6 +194,16 @@ with open(SOURCE, 'r', encoding=ENCODING) as source:
 # Сохранение MMDB
 # ============================================================
 
+logger.info('WRITE_STARTED   | output=%s', OUTPUT)
+
 writer.to_db_file(OUTPUT)
 
-print(f"MMDB файл успешно создан: {OUTPUT}")
+elapsed = time.perf_counter() - started
+
+logger.info(
+    'BUILD_COMPLETED | output=%s | elapsed=%.2fs',
+    OUTPUT,
+    elapsed
+)
+
+logger.info('WRITE_COMPLETED | output=%s', OUTPUT)
